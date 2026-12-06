@@ -16,11 +16,77 @@ import math
 import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-
+from functools import lru_cache
+from caminhos import asset
 import pygame
 
 from config import LARGURA, CHAO_Y, COR_CIANO, COR_DESTAQUE, COR_OK, COR_PERIGO
 
+@lru_cache(maxsize=1)
+def carregar_sprite_quadrado():
+    imagem = pygame.image.load(
+        str(asset("background", "Quadrado.png"))
+    ).convert_alpha()
+
+    return imagem
+
+
+@lru_cache(maxsize=32)
+def redimensionar_sprite_quadrado(largura, altura):
+    imagem = carregar_sprite_quadrado()
+
+    return pygame.transform.smoothscale(
+        imagem,
+        (largura, altura)
+    )
+
+@lru_cache(maxsize=1)
+def carregar_sprite_carro():
+    imagem = pygame.image.load(
+        asset("background", "carro.png")
+    ).convert_alpha()
+
+    return imagem
+
+
+@lru_cache(maxsize=32)
+def redimensionar_sprite_carro(largura):
+    imagem = carregar_sprite_carro()
+
+    largura_original, altura_original = imagem.get_size()
+
+    altura = int(
+        largura * altura_original / largura_original
+    )
+
+    return pygame.transform.smoothscale(
+        imagem,
+        (largura, altura)
+    )
+
+@lru_cache(maxsize=1)
+def carregar_sprite_plataforma():
+    imagem = pygame.image.load(
+        asset("background", "Plataforma.png")
+    ).convert_alpha()
+
+    return imagem
+
+
+@lru_cache(maxsize=32)
+def redimensionar_plataforma(largura):
+    imagem = carregar_sprite_plataforma()
+
+    largura_original, altura_original = imagem.get_size()
+
+    altura = int(
+        largura * altura_original / largura_original
+    )
+
+    return pygame.transform.smoothscale(
+        imagem,
+        (largura, altura)
+    )
 
 class ElementoMundo(ABC):
     MARGEM_VISIVEL = 90
@@ -74,13 +140,16 @@ class Plataforma(ElementoMundo):
         return cls(dados["x"], dados["y"], dados["largura"])
 
     def _desenhar(self, tela, r):
-        pygame.draw.rect(tela, (30, 38, 52), r, border_radius=4)
-        pygame.draw.rect(tela, (62, 74, 96), r, 2, border_radius=4)
-        pygame.draw.line(tela, COR_CIANO,
-                         (r.left + 5, r.top + 2), (r.right - 5, r.top + 2), 2)
+        #Desenha as sprites da plataforma 
+        imagem = redimensionar_plataforma(r.width)
 
-        for x in range(r.left + 16, r.right - 8, 34):
-            pygame.draw.circle(tela, (92, 106, 130), (x, r.top + 10), 2)
+    
+        posicao = imagem.get_rect(
+        midtop=(r.centerx, r.top)
+        )
+
+    
+        tela.blit(imagem, posicao)
 
 
 class Barreira(ElementoMundo):
@@ -129,19 +198,14 @@ class Barreira(ElementoMundo):
 
     @staticmethod
     def _desenhar_caixa(tela, r):
-        pygame.draw.rect(tela, (62, 76, 94), r, border_radius=3)
-        pygame.draw.rect(tela, (34, 42, 54), r, 3, border_radius=3)
 
-        # faixa de alerta no topo
-        for x in range(r.left + 3, r.right - 10, 14):
-            pygame.draw.rect(tela, COR_DESTAQUE, (x, r.top + 5, 7, 6))
+        
+        imagem = redimensionar_sprite_quadrado(
+        r.width,
+        r.height
+    )
 
-        for y in range(r.top + 20, r.bottom - 6, 14):
-            pygame.draw.line(tela, (44, 54, 68),
-                             (r.left + 5, y), (r.right - 5, y), 2)
-
-        for cx, cy in ((r.left + 6, r.bottom - 6), (r.right - 6, r.bottom - 6)):
-            pygame.draw.circle(tela, (110, 124, 146), (cx, cy), 2)
+        tela.blit(imagem, r.topleft)
 
     @staticmethod
     def _desenhar_concreto(tela, r):
@@ -163,33 +227,22 @@ class Barreira(ElementoMundo):
 
     @staticmethod
     def _desenhar_carro(tela, r):
-        w, h = r.width, r.height
-        x, y = r.left, r.top
+        # Aumenta o tamanho visual da sprite em 60%
+        largura_sprite = int(r.width * 1.4)
 
-        # cabine
-        pygame.draw.polygon(tela, (58, 66, 80), [
-            (x + w * 0.22, y + h * 0.40), (x + w * 0.34, y + h * 0.05),
-            (x + w * 0.68, y + h * 0.05), (x + w * 0.82, y + h * 0.40),
-        ])
-        pygame.draw.polygon(tela, (26, 34, 48), [
-            (x + w * 0.30, y + h * 0.38), (x + w * 0.38, y + h * 0.14),
-            (x + w * 0.64, y + h * 0.14), (x + w * 0.74, y + h * 0.38),
-        ])
+    # Redimensiona mantendo a proporção original
+        imagem = redimensionar_sprite_carro(largura_sprite)
 
-        # carroceria
-        corpo = pygame.Rect(x, y + int(h * 0.38), w, int(h * 0.46))
-        pygame.draw.rect(tela, (98, 92, 94), corpo, border_radius=6)
-        pygame.draw.rect(tela, (54, 50, 54), corpo, 3, border_radius=6)
-        pygame.draw.line(tela, (130, 84, 60),
-                         (x + w * 0.5, y + h * 0.44),
-                         (x + w * 0.66, y + h * 0.6), 3)
+    # Mantém o carro alinhado ao chão
+        posicao = imagem.get_rect(
+        midbottom=r.midbottom
+    )
 
-        # rodas
-        for k in (0.22, 0.78):
-            centro = (int(x + w * k), int(y + h * 0.86))
-            pygame.draw.circle(tela, (24, 26, 32), centro, int(h * 0.16))
-            pygame.draw.circle(tela, (90, 96, 108), centro, int(h * 0.07))
+    # Desenha a sprite
+        tela.blit(imagem, posicao)
 
+
+        
 
 # ----------------------------------------------------------------------
 # Perigos
