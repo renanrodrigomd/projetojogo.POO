@@ -198,14 +198,24 @@ class Barreira(ElementoMundo):
 
     @staticmethod
     def _desenhar_caixa(tela, r):
+        largura = int(r.width * 1.4)
+        altura = int(r.height * 1.4)
 
-        
         imagem = redimensionar_sprite_quadrado(
-        r.width,
-        r.height
+        largura,
+        altura
     )
 
-        tela.blit(imagem, r.topleft)
+    # Mantém a caixa centralizada e apoiada no chão
+        posicao = imagem.get_rect(
+        midbottom=r.midbottom
+    )
+        posicao.y += 5
+
+        tela.blit(imagem, posicao)
+
+        
+        
 
     @staticmethod
     def _desenhar_concreto(tela, r):
