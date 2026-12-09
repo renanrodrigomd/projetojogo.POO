@@ -173,13 +173,18 @@ class Tiro:
 
 class TiroPlayer(Tiro):
 
+    ALCANCE_MAXIMO = 450  # Distância máxima em pixels
+
     def __init__(self, x, y, dx, dy):
         super().__init__(x, y, dx, dy)
 
-
         self.sprite = carregar_cartucho()
 
-        # Calcula a rotação apenas uma vez por projétil.
+        # Guarda a posição inicial do disparo
+        self.origem_x = self.posx
+        self.origem_y = self.posy
+
+        # Calcula a rotação apenas uma vez por projétil
         if self.sprite is not None:
             angulo = math.degrees(
                 math.atan2(self.dy, self.dx)
@@ -190,6 +195,42 @@ class TiroPlayer(Tiro):
             )
         else:
             self.sprite_rotacionada = None
+
+    def atualizar(self):
+        if not self.ativo:
+            return
+
+        # Calcula quanto o tiro já percorreu
+        distancia = math.hypot(
+            self.posx - self.origem_x,
+            self.posy - self.origem_y
+        )
+
+        restante = self.ALCANCE_MAXIMO - distancia
+
+        if restante <= 0:
+            self.ativo = False
+            return
+
+        # Impede que o tiro ultrapasse o alcance máximo
+        velocidade_original = self.velocidade
+        self.velocidade = min(
+            velocidade_original,
+            restante
+        )
+
+        super().atualizar()
+
+        self.velocidade = velocidade_original
+
+        # Desativa ao atingir o limite
+        distancia_final = math.hypot(
+            self.posx - self.origem_x,
+            self.posy - self.origem_y
+        )
+
+        if distancia_final >= self.ALCANCE_MAXIMO:
+            self.ativo = False
 
     def desenhar(self, tela, camera_x=0, camera_y=0):
         if not self.ativo:
@@ -291,8 +332,74 @@ class Missil(Tiro):
 
 class MissilTerrestre(Missil):
     """Míssil do robô terrestre (lançador de seis mísseis)."""
+
     ARQUIVO = "Missilroboterrestre.png"
     LARGURA_SPRITE = 58
+
+    # Intensidade do teleguiamento
+    VELOCIDADE_CURVA = math.radians(0.8)
+
+    # Tempo durante o qual o míssil pode corrigir sua direção
+    TEMPO_TELEGUIAMENTO = 900
+
+    def __init__(self, x, y, dx, dy):
+        super().__init__(x, y, dx, dy)
+
+        self.alvo_x = None
+        self.alvo_y = None
+
+    def definir_alvo(self, x, y):
+        if x is None or y is None:
+            return
+
+        self.alvo_x = x
+        self.alvo_y = y
+
+    def atualizar(self):
+
+        if not self.ativo:
+            return
+
+        # Teleguiamento limitado ao início do voo
+        if (
+            self.alvo_x is not None
+            and self.alvo_y is not None
+            and self.tempo_vida < self.TEMPO_TELEGUIAMENTO
+        ):
+
+            dx = self.alvo_x - self.posx
+            dy = self.alvo_y - self.posy
+
+            if math.hypot(dx, dy) > 1:
+
+                angulo_atual = math.atan2(
+                    self.dy,
+                    self.dx
+                )
+
+                angulo_alvo = math.atan2(
+                    dy,
+                    dx
+                )
+
+                # Calcula a menor diferença angular
+                diferenca = (
+                    angulo_alvo - angulo_atual + math.pi
+                ) % (2 * math.pi) - math.pi
+
+                # Limita a mudança de direção
+                diferenca = max(
+                    -self.VELOCIDADE_CURVA,
+                    min(self.VELOCIDADE_CURVA, diferenca)
+                )
+
+                novo_angulo = angulo_atual + diferenca
+
+                self.dx = math.cos(novo_angulo)
+                self.dy = math.sin(novo_angulo)
+
+        # Mantém a movimentação e os limites originais do míssil
+        super().atualizar()
 
 
 class TiroDrone(Tiro):

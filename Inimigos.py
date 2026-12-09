@@ -17,6 +17,8 @@ class Inimigo:
         self.posy = float(y)
         self.largura = 40
         self.altura = 60
+        self._alvo_x = None
+        self._alvo_y = None
 
         self.chao_y = chao_y
         self.largura_mapa = largura_mapa
@@ -67,8 +69,14 @@ class Inimigo:
         )
 
     def olhar_player(self, player_x, player_y):
+        self._alvo_x = player_x
+        self._alvo_y = player_y
+        
         centro_x = self.posx + self.largura / 2
         centro_y = self.posy + self.altura / 2
+
+       
+
 
         dx = player_x - centro_x
         dy = player_y - centro_y
@@ -229,6 +237,13 @@ class InimigoTerrestre(Inimigo):
         self.posy = self.chao_y - self.altura
 
     def atualizar(self):
+        for tiro in self.tiros:
+            if isinstance(tiro, MissilTerrestre):
+                tiro.definir_alvo(
+                    self._alvo_x,
+                    self._alvo_y
+            )
+                
         super().atualizar()
 
         if self._movendo:

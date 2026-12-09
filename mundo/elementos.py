@@ -23,6 +23,28 @@ import pygame
 from config import LARGURA, CHAO_Y, COR_CIANO, COR_DESTAQUE, COR_OK, COR_PERIGO
 
 @lru_cache(maxsize=1)
+def carregar_sprite_concreto():
+    imagem = pygame.image.load(
+        str(asset("background", "concreto.png"))
+    ).convert_alpha()
+
+    # Remove as margens transparentes da imagem
+    limites = imagem.get_bounding_rect()
+    imagem = imagem.subsurface(limites).copy()
+
+    return imagem
+
+
+@lru_cache(maxsize=32)
+def redimensionar_sprite_concreto(largura, altura):
+    imagem = carregar_sprite_concreto()
+
+    return pygame.transform.smoothscale(
+        imagem,
+        (largura, altura)
+    )
+
+@lru_cache(maxsize=1)
 def carregar_sprite_quadrado():
     imagem = pygame.image.load(
         str(asset("background", "Quadrado.png"))
@@ -219,21 +241,17 @@ class Barreira(ElementoMundo):
 
     @staticmethod
     def _desenhar_concreto(tela, r):
-        pygame.draw.rect(tela, (92, 97, 106), r, border_radius=2)
-        pygame.draw.rect(tela, (56, 60, 68), r, 3, border_radius=2)
+        imagem = redimensionar_sprite_concreto(
+        r.width,
+        r.height
+    )
 
-        # rachaduras
-        pygame.draw.lines(tela, (58, 62, 70), False, [
-            (r.left + r.width * 0.3, r.top + 4),
-            (r.left + r.width * 0.45, r.top + r.height * 0.4),
-            (r.left + r.width * 0.35, r.top + r.height * 0.7),
-        ], 2)
+    # Alinha a sprite pela base do elemento
+        posicao = imagem.get_rect(
+        midbottom=r.midbottom
+    )
 
-        # vergalhões expostos no topo
-        for k in (0.2, 0.55, 0.8):
-            x = int(r.left + r.width * k)
-            pygame.draw.line(tela, (130, 84, 60),
-                             (x, r.top), (x + 3, r.top - 12), 2)
+        tela.blit(imagem, posicao)    
 
     @staticmethod
     def _desenhar_carro(tela, r):
