@@ -4,6 +4,7 @@ import math
 
 import pygame
 
+import audio
 from camera import Camera
 from cenario import Cenario
 from config import LARGURA, ALTURA, CHAO_Y, COR_PERIGO, COR_DESTAQUE, \
@@ -26,6 +27,7 @@ class TelaJogo(Tela):
     def __init__(self, gerenciador, indice_fase=0, pontuacao_inicial=0,
                  checkpoint=None):
         super().__init__(gerenciador)
+        audio.tocar_musica("musica_partida")
 
         self._indice_fase = indice_fase
         self._fase = FASES[indice_fase]
@@ -153,6 +155,7 @@ class TelaJogo(Tela):
 
         if not jogador.esta_vivo:
             from telas.fim_de_jogo import TelaDerrota
+            audio.tocar_musica("derrota", loop=0)
             self.gerenciador.trocar(
                 TelaDerrota(self.gerenciador, self._criar_resumo()),
                 fade=True
@@ -161,6 +164,9 @@ class TelaJogo(Tela):
 
         if jogador.posx >= self._fase.final and self._robos_vivos() == 0:
             from telas.fim_de_jogo import TelaVitoria
+
+            audio.parar_tudo()
+            audio.tocar("porta_saida", cooldown_ms=500)
 
             bonus = self.BONUS_SEM_DANO if self._dano_sofrido == 0 else 0
             self._pontuacao += bonus
@@ -245,6 +251,19 @@ class TelaJogo(Tela):
 
                     self._mundo.expulsar_de_barreiras(jogador)
 
+    def _eh_poca_acida(self, perigo):
+        nome = getattr(perigo, "NOME", "").lower()
+        classe = perigo.__class__.__name__.lower()
+        return any(
+            termo in nome or termo in classe
+            for termo in ("acida", "ácida", "poca", "poça")
+        )
+
+    def _eh_explosivo(self, inimigo):
+        nome = getattr(inimigo, "NOME", "").lower()
+        classe = inimigo.__class__.__name__.lower()
+        return "explosivo" in nome or "explosivo" in classe
+
     def _processar_mundo(self):
         """Perigos, checkpoints e itens."""
         jogador = self._jogador
@@ -254,6 +273,8 @@ class TelaJogo(Tela):
         for perigo in self._mundo.perigos:
             if perigo.perigoso and perigo.rect.colliderect(corpo):
                 if self._ferir_jogador(perigo, "Contato com"):
+                    if self._eh_poca_acida(perigo):
+                        audio.tocar("poca_acida")
                     perigo.reacao(jogador)
                     self._mundo.expulsar_de_barreiras(jogador)
 
@@ -324,6 +345,12 @@ class TelaJogo(Tela):
                     # POLIMORFISMO: cada tipo de inimigo reage ao dano
                     # do seu jeito (o Explosivo sai correndo, por ex.).
                     inimigo.receber_dano()
+
+                    if self._eh_explosivo(inimigo):
+                        if inimigo.vivo:
+                            audio.tocar("alerta_explosivo")
+                        else:
+                            audio.tocar("explosao_explosivo")
 
                     if not inimigo.vivo:
                         self._pontuacao += 100

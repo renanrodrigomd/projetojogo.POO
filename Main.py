@@ -1,6 +1,7 @@
 """Ponto de entrada do jogo: python Main.py"""
 
 import pygame
+import audio
 
 from config import LARGURA, ALTURA, TITULO
 from gerenciador import Gerenciador
@@ -9,6 +10,7 @@ from telas.menu import MenuPrincipal
 
 def main():
     pygame.init()
+    audio.inicializar()
 
     superficie = pygame.display.set_mode((LARGURA, ALTURA))
     pygame.display.set_caption(TITULO)

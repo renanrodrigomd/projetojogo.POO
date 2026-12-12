@@ -2,6 +2,7 @@
 
 import pygame
 
+import audio
 from config import (
     LARGURA, ALTURA, COR_CIANO, COR_TEXTO, COR_DESTAQUE, COR_TEXTO_SUAVE,
     COR_PAINEL, COR_BORDA, COR_PERIGO, COR_OK, VERSAO
@@ -19,6 +20,7 @@ class MenuPrincipal(Tela):
 
     def __init__(self, gerenciador):
         super().__init__(gerenciador)
+        audio.tocar_musica("musica_menu")
 
         self._fundo = FundoAnimado(225, destrocos_acima_do_veu=True)
         self._moldura = moldura_de_tela("TelaFundo.png")
@@ -40,16 +42,20 @@ class MenuPrincipal(Tela):
     # Ações dos botões
 
     def _jogar(self):
+        audio.tocar("botao")
         from telas.tela_jogo import TelaJogo
         self.gerenciador.trocar(TelaJogo(self.gerenciador, 0, 0), fade=True)
 
     def _como_jogar(self):
+        audio.tocar("botao")
         self.gerenciador.empilhar(ComoJogar(self.gerenciador))
 
     def _creditos(self):
+        audio.tocar("botao")
         self.gerenciador.empilhar(Creditos(self.gerenciador))
 
     def _sair(self):
+        audio.tocar("botao")
         self.gerenciador.sair()
 
     # Tela
@@ -100,8 +106,10 @@ class ComoJogar(Tela):
         if evento.type == pygame.KEYDOWN and evento.key in (
             pygame.K_ESCAPE, pygame.K_BACKSPACE, pygame.K_RETURN
         ):
+            audio.tocar("botao")
             self.gerenciador.desempilhar()
         elif evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1:
+            audio.tocar("botao")
             self.gerenciador.desempilhar()
 
     def atualizar(self, dt):
@@ -172,8 +180,10 @@ class Creditos(Tela):
         if evento.type == pygame.KEYDOWN and evento.key in (
             pygame.K_ESCAPE, pygame.K_BACKSPACE, pygame.K_RETURN
         ):
+            audio.tocar("botao")
             self.gerenciador.desempilhar()
         elif evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1:
+            audio.tocar("botao")
             self.gerenciador.desempilhar()
 
     def atualizar(self, dt):

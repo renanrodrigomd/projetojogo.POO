@@ -1,4 +1,5 @@
 import pygame
+import audio
 from tiros import TiroPlayer
 
 
@@ -42,8 +43,7 @@ class Personagem:
 
         tiro = TiroPlayer(x, y, dx, dy)
         self.tiros.append(tiro)
-
-        
+        audio.tocar("tiro_player")
 
     def atualizar_tiros(self):
         for tiro in self.tiros[:]:

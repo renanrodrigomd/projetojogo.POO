@@ -1,6 +1,7 @@
 
 import math
 import pygame
+import audio
 from tiros import Tiro, Missil, MissilTerrestre, TiroDrone
 from sprites_inimigos import quadros, quadros_espelhados
 
@@ -71,12 +72,9 @@ class Inimigo:
     def olhar_player(self, player_x, player_y):
         self._alvo_x = player_x
         self._alvo_y = player_y
-        
+
         centro_x = self.posx + self.largura / 2
         centro_y = self.posy + self.altura / 2
-
-       
-
 
         dx = player_x - centro_x
         dy = player_y - centro_y
@@ -123,6 +121,13 @@ class Inimigo:
 
         self.tiros.append(self.CLASSE_TIRO(x, y, dx, dy))
 
+        if isinstance(self, InimigoTerrestre):
+            audio.tocar("tiro_terrestre")
+        elif isinstance(self, InimigoAereo):
+            audio.tocar("tiro_drone")
+        elif isinstance(self, InimigoBlindado):
+            audio.tocar("tiro_blindado")
+
     def origem_tiro(self):
         """De onde o projétil sai (por padrão, o centro do inimigo)."""
         return self.posx + self.largura / 2, self.posy + self.altura / 2
@@ -135,7 +140,6 @@ class Inimigo:
             self.limpar_tiros()
 
     def limpar_tiros(self):
-    
         for tiro in self.tiros:
             tiro.ativo = False
 
@@ -242,8 +246,8 @@ class InimigoTerrestre(Inimigo):
                 tiro.definir_alvo(
                     self._alvo_x,
                     self._alvo_y
-            )
-                
+                )
+
         super().atualizar()
 
         if self._movendo:
@@ -617,12 +621,15 @@ class InimigoExplosivo(Inimigo):
             return
 
         self.vida -= 1
+        if not self.correndo and self.vida > 0:
+            audio.tocar("alerta_explosivo")
         self.correndo = True
 
         if self.vida <= 0:
             self.vivo = False
             self.limpar_tiros()
             self.explodiu = True
+            audio.tocar("explosao_explosivo")
 
     def _desenhar_formas(self, tela, camera_x=0, camera_y=0):
         if self.vivo:
@@ -669,3 +676,4 @@ class InimigoExplosivo(Inimigo):
                 pygame.draw.line(tela, (255, 230, 120), (x + 31, y + 35), (x + 25, y + 43), 2)
 
         self._desenhar_tiros(tela, camera_x, camera_y)
+        
