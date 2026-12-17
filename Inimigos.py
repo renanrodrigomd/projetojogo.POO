@@ -1,9 +1,9 @@
-
 import math
+import random
 import pygame
 import audio
 from tiros import Tiro, Missil, MissilTerrestre, TiroDrone
-from sprites_inimigos import quadros, quadros_espelhados
+from sprites_inimigos import quadros, quadros_espelhados, rotacionado
 
 
 class Inimigo:
@@ -12,6 +12,7 @@ class Inimigo:
     DICA = "Fique em movimento e atire primeiro."
     CLASSE_TIRO = Tiro  # cada inimigo pode usar seu próprio projétil
     SPRITE_CENTRALIZADO = False  # True: sprite centrado na hitbox (voadores)
+    FLASH_MS = 110
 
     def __init__(self, x, y, chao_y=610, largura_mapa=10000):
         self.posx = float(x)
@@ -42,6 +43,10 @@ class Inimigo:
         self._tempo_frame_sprite = 0
         self._x_anterior = self.posx
         self._movendo = False
+
+        # Suporte ao movimento suave e à flutuação do inimigo explosivo.
+        self.velocidade_x = 0.0
+        self.desloc_visual_y = 0
 
     @property
     def vida(self):
@@ -165,6 +170,14 @@ class Inimigo:
         self._movendo = abs(self.posx - self._x_anterior) > 0.01
         self._x_anterior = self.posx
 
+    @staticmethod
+    def _aproximar(valor, alvo, aceleracao, freio=None):
+        freando = abs(alvo) < abs(valor) or valor * alvo < 0
+        passo = freio if (freando and freio is not None) else aceleracao
+        if valor < alvo:
+            return min(valor + passo, alvo)
+        return max(valor - passo, alvo)
+
     def _avancar_frame(self, total, intervalo_ms):
         agora = pygame.time.get_ticks()
 
@@ -204,7 +217,7 @@ class Inimigo:
             return
 
         x = round(self.posx - camera_x)
-        y = round(self.posy - camera_y)
+        y = round(self.posy - camera_y + self.desloc_visual_y)
 
         self._blit_sprite(
             tela, sprite, x, y, centralizar_y=self.SPRITE_CENTRALIZADO
@@ -557,9 +570,10 @@ class InimigoExplosivo(Inimigo):
     def __init__(self, x, y, chao_y=610, largura_mapa=10000):
         super().__init__(x, y, chao_y, largura_mapa)
 
-        self.largura = 56
-        self.altura = 70
+        self.largura = 64
+        self.altura = 84
         self.vida = 2
+        self._fase_balanco = random.uniform(0, math.tau)
 
         self.velocidade = 1
         self.velocidade_correndo = 6
@@ -584,8 +598,17 @@ class InimigoExplosivo(Inimigo):
             else self.velocidade
         )
 
-        if distancia != 0:
-            self.posx += velocidade if distancia > 0 else -velocidade
+        # Zona morta: colado no jogador não fica trocando de lado a cada quadro.
+        if abs(distancia) > 6:
+            sinal = 1 if distancia > 0 else -1
+            # Chegando perto, reduz a velocidade alvo (sem passar direto).
+            alvo = sinal * min(velocidade, abs(distancia) * 0.12)
+        else:
+            alvo = 0.0
+
+        # Ao começar a correr acelera forte (a "arrancada"), mas não de uma vez.
+        self.velocidade_x = self._aproximar(self.velocidade_x, alvo, 0.12, 0.3)
+        self.posx += self.velocidade_x
 
         self.posx = max(
             0,
@@ -594,13 +617,43 @@ class InimigoExplosivo(Inimigo):
 
         self.posy = self.chao_y - self.altura
 
+        # Paira: sobe e desce com o empuxo dos propulsores (só o desenho).
+        t = pygame.time.get_ticks() / 1000
+        rapido = abs(self.velocidade_x) > 0.6
+        self.desloc_visual_y = -round(
+            10 + math.sin(t * (9 if rapido else 4.5) + self._fase_balanco) * (2 if rapido else 3)
+        )
+
     def atirar(self):
         # Este inimigo persegue o jogador em vez de disparar projéteis.
         return
 
+    ESCALA_SPRITE = 0.26      # folha do robô voador (342x368 -> ~89x96)
+
     def _sprite_atual(self):
+        # Robô voador: cinza normalmente, vermelho quando em alerta.
+        # A arte original olha para a DIREITA (espelha quando vai à esquerda).
+        conjunto = "explosivo_alerta" if self.correndo else "explosivo_normal"
+        # Alerta: propulsores mais rápidos.
+        ritmo = 55 if self.correndo else 90
+        lista = (quadros_espelhados if self.virado_esquerda else quadros)(
+            conjunto, escala=self.ESCALA_SPRITE
+        )
+
+        if not lista:
+            return self._sprite_antigo()
+
+        sprite = lista[(pygame.time.get_ticks() // ritmo) % len(lista)]
+        angulo = max(-8, min(8, -self.velocidade_x * 1.5))
+
+        if abs(angulo) >= 2:
+            sprite = rotacionado(sprite, angulo)
+
+        return sprite
+
+    def _sprite_antigo(self):
         # robo.png é pixel art: escala sem suavizar para manter os pixels.
-        lista = quadros("explosivo", altura=self.ALTURA_SPRITE, pixel_art=True)
+        lista = quadros("explosivo", altura=76, pixel_art=True)
         return lista[0] if lista else None
 
     def desenhar(self, tela, camera_x=0, camera_y=0):
@@ -621,15 +674,14 @@ class InimigoExplosivo(Inimigo):
             return
 
         self.vida -= 1
-        if not self.correndo and self.vida > 0:
-            audio.tocar("alerta_explosivo")
         self.correndo = True
+        self._flash_ate = pygame.time.get_ticks() + self.FLASH_MS
 
         if self.vida <= 0:
             self.vivo = False
             self.limpar_tiros()
             self.explodiu = True
-            audio.tocar("explosao_explosivo")
+            self._morte_ms = pygame.time.get_ticks()
 
     def _desenhar_formas(self, tela, camera_x=0, camera_y=0):
         if self.vivo:
@@ -676,4 +728,4 @@ class InimigoExplosivo(Inimigo):
                 pygame.draw.line(tela, (255, 230, 120), (x + 31, y + 35), (x + 25, y + 43), 2)
 
         self._desenhar_tiros(tela, camera_x, camera_y)
-        
+
