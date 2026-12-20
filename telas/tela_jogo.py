@@ -11,7 +11,9 @@ from config import LARGURA, ALTURA, CHAO_Y, COR_PERIGO, COR_DESTAQUE, \
     COR_OK, COR_CIANO
 from fases import FASES
 from Player import Player
+from mundo.canhao import CanhaoPlasma
 from mundo.destrocos import Destrocos
+from progressao import progressao
 from resumo import ResumoPartida, EstadoCheckpoint
 from telas.tela_base import Tela
 from ui.efeitos import TextosFlutuantes, Vinheta, Tremor
@@ -47,6 +49,17 @@ class TelaJogo(Tela):
         self._impactos = []
 
         self._mundo = self._fase.criar_mundo()
+
+        # Easter egg: canhão de plasma (só se as fases 1 e 2 foram rápidas)
+        self._canhao = None
+        self._clarao = 0.0   # flash branco do disparo (ms restantes)
+        self._plasma_atingidos = set()
+
+        progressao.iniciar_fase(self._indice_fase)
+
+        if (self._fase.easter_egg_x is not None
+                and progressao.easter_egg_liberado()):
+            self._canhao = CanhaoPlasma(self._fase.easter_egg_x)
         self._destrocos = Destrocos(self._fase.intensidade_destrocos)
         self._checkpoint = checkpoint
 
@@ -65,6 +78,12 @@ class TelaJogo(Tela):
 
         if checkpoint is not None:
             self._restaurar(checkpoint)
+
+        if self._canhao is not None:
+            self._textos.adicionar(
+                self._canhao.x, CHAO_Y - 230,
+                "CANHÃO SECRETO LIBERADO!", COR_CIANO, 3500
+            )
 
     def _restaurar(self, estado):
         """Volta ao ponto do checkpoint com a vida cheia."""
@@ -106,17 +125,22 @@ class TelaJogo(Tela):
 
     # Eventos
 
+    TECLAS_PULO = (pygame.K_SPACE, pygame.K_w, pygame.K_UP)
+
     def eventos(self, evento):
+        if evento.type == pygame.KEYUP:
+            if evento.key in self.TECLAS_PULO:
+                self._jogador.soltar_pulo()  # soltou cedo = pulo mais curto
+            return
+
         if evento.type != pygame.KEYDOWN:
             return
 
         if evento.key == pygame.K_k:
             self._jogador.atirar()
 
-        elif evento.key in (pygame.K_SPACE, pygame.K_w, pygame.K_UP):
-            if self._jogador.no_chao:
-                self._jogador.velocidade_y = self._jogador.forca_pulo
-                self._jogador.no_chao = False
+        elif evento.key in self.TECLAS_PULO:
+            self._jogador.pedir_pulo()
 
         elif evento.key in (pygame.K_ESCAPE, pygame.K_p):
             from telas.pausa import Pausa
@@ -135,15 +159,22 @@ class TelaJogo(Tela):
         jogador.atualizar()
         jogador.atualizar_escudo(dt)
         self._mundo.resolver_jogador(jogador, x_antes, y_antes)
+        jogador.pos_colisao()
+
+        if jogador.consumir_pouso_forte():
+            self._tremor.disparar(140, 3)
+
         self._camera.atualizar_camera(jogador)
 
         self._mundo.atualizar(dt)
         self._destrocos.atualizar(dt)
 
         self._atualizar_inimigos()
+        self._eventos_boss()
         self._processar_mundo()
         self._tiros_do_jogador()
         self._tiros_dos_inimigos()
+        self._atualizar_canhao(dt)
 
         self._textos.atualizar(dt)
         self._vinheta.atualizar(dt)
@@ -162,11 +193,12 @@ class TelaJogo(Tela):
             )
             return
 
-        if jogador.posx >= self._fase.final and self._robos_vivos() == 0:
+        if jogador.posx >= self._fase.final and self._saida_liberada():
             from telas.fim_de_jogo import TelaVitoria
 
             audio.parar_tudo()
             audio.tocar("porta_saida", cooldown_ms=500)
+            progressao.registrar_vitoria(self._indice_fase, self._tempo)
 
             bonus = self.BONUS_SEM_DANO if self._dano_sofrido == 0 else 0
             self._pontuacao += bonus
@@ -221,6 +253,83 @@ class TelaJogo(Tela):
     def _robos_vivos(self):
         return sum(1 for inimigo in self._inimigos if inimigo.vivo)
 
+    def _saida_liberada(self):
+        """Fases normais: basta chegar ao portal. Fases que exigem limpar
+        a área (a 3, por padrão) só liberam sem robôs vivos."""
+        return not self._fase.exige_eliminar_todos or self._robos_vivos() == 0
+
+    def _atualizar_canhao(self, dt):
+        canhao = self._canhao
+
+        if canhao is None:
+            return
+
+        self._clarao = max(0.0, self._clarao - dt)
+        segurando = pygame.key.get_pressed()[pygame.K_e]
+        centro = self._jogador.posx + self._jogador.largura / 2
+
+        if canhao.atualizar(dt, centro, segurando, self._fase.largura):
+            self._clarao = 420.0
+            self._tremor.disparar(700, 6)
+            self._textos.adicionar(canhao.x, CHAO_Y - 230, "PLASMA!", COR_CIANO, 1200)
+
+        # A frente do disparo elimina cada robô que alcança (os dois lados).
+        for inimigo in self._inimigos:
+            if (inimigo.vivo and id(inimigo) not in self._plasma_atingidos
+                    and canhao.atinge(inimigo.posx + inimigo.largura / 2)):
+                self._plasma_atingidos.add(id(inimigo))   # cada robô leva 1 vez
+                inimigo.eliminar()
+
+                if inimigo.vivo:      # chefe: sobreviveu ao plasma
+                    continue
+
+                self._pontuacao += 100
+                self._derrotados += 1
+                self._textos.adicionar(
+                    inimigo.posx + inimigo.largura / 2, inimigo.posy - 20,
+                    "+100", COR_DESTAQUE
+                )
+                self._impactos.append([
+                    inimigo.posx + inimigo.largura / 2,
+                    inimigo.posy + inimigo.altura / 2,
+                    pygame.time.get_ticks()
+                ])
+
+    def _eventos_boss(self):
+        """Reage ao que o chefe sinaliza (acordou, escudo, fúria, morte)."""
+        for inimigo in self._inimigos:
+            if not getattr(inimigo, "EH_BOSS", False):
+                continue
+
+            cx = inimigo.posx + inimigo.largura / 2
+
+            for evento in inimigo.consumir_eventos():
+                if evento == "ativou":
+                    self._textos.adicionar(cx, inimigo.posy - 40,
+                                           inimigo.NOME.upper(), COR_PERIGO, 2200)
+                    self._tremor.disparar(500, 5)
+                elif evento == "bloqueou":
+                    self._textos.adicionar(cx + (-60 if inimigo.virado_esquerda else 60),
+                                           inimigo.posy + 30, "BLOQUEADO", COR_CIANO, 500)
+                elif evento == "furia":
+                    self._textos.adicionar(cx, inimigo.posy - 40, "FÚRIA!", COR_PERIGO, 1800)
+                    self._tremor.disparar(600, 6)
+                elif evento == "plasma":
+                    self._textos.adicionar(cx, inimigo.posy - 40, "-50%", COR_CIANO, 1400)
+                elif evento == "morreu":
+                    self._tremor.disparar(1400, 8)
+
+    def _eh_poca_acida(self, perigo):
+        nome = getattr(perigo, "NOME", "").lower()
+        classe = perigo.__class__.__name__.lower()
+        return any(termo in nome or termo in classe
+                   for termo in ("acida", "ácida", "poca", "poça"))
+
+    def _eh_explosivo(self, inimigo):
+        nome = getattr(inimigo, "NOME", "").lower()
+        classe = inimigo.__class__.__name__.lower()
+        return "explosivo" in nome or "explosivo" in classe
+
     def _atualizar_inimigos(self):
         jogador = self._jogador
 
@@ -244,25 +353,9 @@ class TelaJogo(Tela):
             # Colisão física com o jogador
             if inimigo.get_rect().colliderect(jogador.get_rect()):
                 if self._ferir_jogador(inimigo, "Contato com"):
-                    if inimigo.posx > jogador.posx:
-                        jogador.posx -= 55
-                    else:
-                        jogador.posx += 55
+                    jogador.empurrar(-1 if inimigo.posx > jogador.posx else 1)
 
                     self._mundo.expulsar_de_barreiras(jogador)
-
-    def _eh_poca_acida(self, perigo):
-        nome = getattr(perigo, "NOME", "").lower()
-        classe = perigo.__class__.__name__.lower()
-        return any(
-            termo in nome or termo in classe
-            for termo in ("acida", "ácida", "poca", "poça")
-        )
-
-    def _eh_explosivo(self, inimigo):
-        nome = getattr(inimigo, "NOME", "").lower()
-        classe = inimigo.__class__.__name__.lower()
-        return "explosivo" in nome or "explosivo" in classe
 
     def _processar_mundo(self):
         """Perigos, checkpoints e itens."""
@@ -397,14 +490,20 @@ class TelaJogo(Tela):
         self._destrocos.desenhar(superficie, cam_x)
         self._cenario.desenhar_chao(superficie, cam_x, cam_y)
         self._cenario.desenhar_saida(
-            superficie, cam_x, self._fase.final, self._robos_vivos() == 0
+            superficie, cam_x, self._fase.final, self._saida_liberada()
         )
         self._mundo.desenhar(superficie, cam_x, cam_y)
+
+        if self._canhao is not None:
+            self._canhao.desenhar(
+                superficie, cam_x, cam_y,
+                self._jogador.posx + self._jogador.largura / 2
+            )
 
         for inimigo in self._inimigos:
             inimigo.desenhar(superficie, cam_x, cam_y)
 
-            if inimigo.vivo:
+            if inimigo.vivo and not getattr(inimigo, "EH_BOSS", False):
                 desenhar_barra(
                     superficie,
                     int(inimigo.posx - cam_x),
@@ -419,12 +518,23 @@ class TelaJogo(Tela):
         self._textos.desenhar(superficie, cam_x, cam_y)
 
         self._vinheta.desenhar(superficie)
+        self._desenhar_clarao(superficie)
 
         self._hud.desenhar(
             superficie, self._jogador, self._inimigos,
             self._pontuacao, self._fase, self._tempo, cam.x,
             self._mundo.marcadores_checkpoint()
         )
+
+    def _desenhar_clarao(self, superficie):
+        """Flash branco-azulado quando o canhão dispara."""
+        if self._clarao <= 0:
+            return
+
+        veu = pygame.Surface(superficie.get_size())
+        veu.fill((200, 190, 255))
+        veu.set_alpha(int(170 * self._clarao / 420.0))
+        superficie.blit(veu, (0, 0))
 
     def _desenhar_escudo(self, superficie, cam_x, cam_y):
         jogador = self._jogador

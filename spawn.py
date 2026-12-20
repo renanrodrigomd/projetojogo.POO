@@ -16,6 +16,7 @@ from mundo.elementos import (
     KitVida, Escudo, RelogioTempo,
 )
 from mundo.fase import Fase
+from boss import Boss
 
 
 class ErroDeFase(ValueError):
@@ -27,6 +28,7 @@ TIPOS_INIMIGO = {
     "aereo": InimigoAereo,
     "blindado": InimigoBlindado,
     "explosivo": InimigoExplosivo,
+    "boss": Boss,
 }
 
 # categoria -> {tipo: classe}. None = categoria sem subtipos.
@@ -140,6 +142,8 @@ def carregar_fase(caminho):
         tempo_duas_estrelas=dados.get("tempo_duas_estrelas", 45),
         elementos=_ler_elementos(dados, largura, arquivo),
         intensidade_destrocos=dados.get("destrocos", 1.0),
+        exige_eliminar_todos=bool(dados.get("exige_eliminar_todos", False)),
+        easter_egg_x=dados.get("easter_egg", {}).get("x"),
     )
 
 

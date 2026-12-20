@@ -20,6 +20,14 @@ class Personagem:
         self.cooldown_tiro = 500
         self.ultimo_tiro = 0
 
+    def origem_tiro(self, dx, dy):
+        """Origem padrão do disparo; subclasses podem ajustar a posição."""
+        return self.posx + self.largura // 2, self.posy + self.altura // 2
+
+    def ao_atirar(self, x, y):
+        """Gancho visual chamado depois de criar o projétil."""
+        pass
+
     def atirar(self):
         agora = pygame.time.get_ticks()
 
@@ -38,12 +46,12 @@ class Personagem:
 
         dx, dy = vetores[self.direcao_olhar]
 
-        x = self.posx + self.largura // 2
-        y = self.posy + self.altura // 2
+        x, y = self.origem_tiro(dx, dy)
 
         tiro = TiroPlayer(x, y, dx, dy)
         self.tiros.append(tiro)
         audio.tocar("tiro_player")
+        self.ao_atirar(x, y)
 
     def atualizar_tiros(self):
         for tiro in self.tiros[:]:

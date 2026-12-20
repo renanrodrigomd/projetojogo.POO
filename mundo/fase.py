@@ -13,7 +13,8 @@ class Fase:
 
     def __init__(self, numero, nome, largura, final, inimigos,
                  tempo_tres_estrelas=30, tempo_duas_estrelas=45,
-                 elementos=None, intensidade_destrocos=1.0):
+                 elementos=None, intensidade_destrocos=1.0,
+                 exige_eliminar_todos=False, easter_egg_x=None):
         if final >= largura:
             raise ValueError("A saída precisa ficar antes do fim do mapa.")
 
@@ -25,6 +26,8 @@ class Fase:
         self._tempo_tres = tempo_tres_estrelas
         self._tempo_duas = tempo_duas_estrelas
         self._intensidade_destrocos = intensidade_destrocos
+        self._exige_eliminar_todos = exige_eliminar_todos
+        self._easter_egg_x = easter_egg_x
 
         elementos = elementos or {}
         self._elementos = {
@@ -59,6 +62,16 @@ class Fase:
     @property
     def intensidade_destrocos(self):
         return self._intensidade_destrocos
+
+    @property
+    def exige_eliminar_todos(self):
+        """True: a saída só libera depois de derrotar todos os robôs."""
+        return self._exige_eliminar_todos
+
+    @property
+    def easter_egg_x(self):
+        """Posição do canhão secreto (None = esta fase não tem)."""
+        return self._easter_egg_x
 
     def estrelas(self, tempo):
         """1 a 3 estrelas conforme o tempo (metas ajustáveis por fase)."""
