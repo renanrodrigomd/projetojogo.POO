@@ -34,6 +34,7 @@ class Hud:
 
     def __init__(self):
         self._retrato = self._carregar_retrato()
+        self._retrato_boss = None
 
     @staticmethod
     def _carregar_retrato():
@@ -55,6 +56,7 @@ class Hud:
         self._painel_pontos(tela, pontuacao, vivos)
         self._barra_progresso(tela, jogador, fase, checkpoints)
         self._objetivo(tela, jogador, fase, vivos, camera_x, tempo)
+        self._barra_boss(tela, inimigos, tempo)
 
     # Blocos do HUD
 
@@ -142,7 +144,60 @@ class Hud:
         pygame.draw.rect(tela, COR_DESTAQUE, (x + largura - 3, y - 5, 4, 16),
                          border_radius=2)
 
+    def _barra_boss(self, tela, inimigos, tempo):
+        """Barra grande de vida do chefe, no centro de baixo da tela."""
+        boss = next((i for i in inimigos
+                     if getattr(i, "EH_BOSS", False) and i.mostra_barra), None)
+
+        if boss is None:
+            return
+
+        if self._retrato_boss is None:
+            self._retrato_boss = self._carregar_retrato_boss()
+
+        largura, altura = 620, 18
+        x = (LARGURA - largura) // 2 + 28
+        y = 650
+        furia = boss.furia
+
+        _painel(tela, pygame.Rect(x - 92, y - 30, largura + 120, 66))
+
+        moldura = pygame.Rect(x - 82, y - 24, 54, 54)
+        if self._retrato_boss:
+            tela.blit(self._retrato_boss, moldura)
+        pygame.draw.rect(tela, COR_PERIGO if furia else COR_CIANO, moldura, 2,
+                         border_radius=8)
+
+        cor = COR_PERIGO if furia else (110, 190, 255)
+        texto(tela, boss.NOME.upper(), 14, COR_TEXTO, (x, y - 24))
+        if furia:
+            texto(tela, "FÚRIA", 12, COR_PERIGO, (x + largura - 44, y - 24))
+
+        desenhar_barra(tela, x, y, largura, altura, boss.vida, boss.vida_max, cor)
+
+    def _carregar_retrato_boss(self):
+        try:
+            img = pygame.image.load(asset("boss", "retrato.png")).convert_alpha()
+            return pygame.transform.smoothscale(img, (54, 54))
+        except (FileNotFoundError, pygame.error, OSError):
+            return False
+
     def _objetivo(self, tela, jogador, fase, vivos, camera_x, tempo):
+        if vivos and not fase.exige_eliminar_todos:
+            # Fases normais: os robôs são opcionais, o objetivo é o portal.
+            texto(tela, f"CHEGUE AO PORTAL DE SAÍDA  •  ROBÔS: {vivos}", 14,
+                  COR_TEXTO_SUAVE, (24, 118))
+
+            if fase.final - camera_x > LARGURA - 60:
+                pulso = 0.5 + 0.5 * math.sin(tempo * 6)
+                ponta = LARGURA - 24 - int(6 * pulso)
+                meio = CHAO_Y - 230
+                pygame.draw.polygon(
+                    tela, COR_CIANO,
+                    [(ponta, meio), (ponta - 26, meio - 20), (ponta - 26, meio + 20)]
+                )
+            return
+
         if vivos:
             texto(tela, f"ELIMINE OS ROBÔS  •  FALTAM {vivos}", 14,
                   COR_TEXTO_SUAVE, (24, 118))
